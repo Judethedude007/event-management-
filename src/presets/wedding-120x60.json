@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "unit": "ft",
+  "hall": { "length": 120, "width": 60, "height": 22 },
+  "pillars": [
+    { "id": "p1", "shape": "square", "x": 45, "z": 15, "width": 2, "depth": 2 },
+    { "id": "p2", "shape": "square", "x": 45, "z": 45, "width": 2, "depth": 2 }
+  ],
+  "exits": [
+    { "id": "e1", "wall": "north", "offset": 60, "width": 8, "type": "emergency", "clearance": 6 },
+    { "id": "e2", "wall": "south", "offset": 60, "width": 8, "type": "main", "clearance": 6 },
+    { "id": "e3", "wall": "east", "offset": 18, "width": 8, "type": "emergency", "clearance": 6 }
+  ],
+  "stage": { "x": 9, "z": 30, "width": 32, "depth": 14, "height": 3, "facing": "+x", "decor": "floral_arch" },
+  "zones": [
+    { "id": "z1", "type": "theater", "x": 24, "z": 6, "w": 60, "d": 48, "facing": "-x", "seatWidth": 1.8, "rowPitch": 3, "centerAisle": 5, "sideAisle": 3.5 },
+    { "id": "z2", "type": "banquet", "x": 88, "z": 4, "w": 24, "d": 32, "tableDiameter": 5, "chairsPerTable": 8, "tablePitch": 11 }
+  ],
+  "tables": [],
+  "chairs": [
+    { "id": "sc1", "x": 9.5, "z": 23.5, "heading": 90 },
+    { "id": "sc2", "x": 9.5, "z": 36.5, "heading": 90 }
+  ],
+  "counters": [
+    { "id": "c1", "name": "Buffet", "category": "food", "shape": "L", "x": 96, "z": 42, "points": [[0,0],[20,0],[20,14],[16,14],[16,4],[0,4]], "height": 3, "queueSide": "-z", "queueDepth": 6 }
+  ],
+  "parking": [{ "id": "vip", "label": "VIP", "x": -45, "z": 5, "w": 35, "d": 50, "carBays": 18, "busBays": 0 }],
+  "lights": [
+    { "id": "l1", "type": "spot", "x": 20, "y": 20, "z": 30 },
+    { "id": "l2", "type": "chandelier", "x": 36, "y": 16.5, "z": 30 },
+    { "id": "l3", "type": "chandelier", "x": 66, "y": 16.5, "z": 30 },
+    { "id": "l4", "type": "chandelier", "x": 96, "y": 16.5, "z": 30 }
+  ]
+}
