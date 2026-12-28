@@ -12,12 +12,14 @@ import { PlanView } from './PlanView'
 
 const PALETTE: [NewItem, string][] = [
   ['rows', 'Seating rows'],
+  ['dining', 'Dining rows'],
   ['tables', 'Table group'],
   ['table', 'Table'],
   ['chair', 'Chair'],
   ['food', 'Food section'],
   ['stage', 'Stage'],
   ['pillar', 'Pillar'],
+  ['door', 'Door'],
 ]
 
 /** Top-down editor for the whole layout. */
@@ -28,6 +30,11 @@ export function Arrange() {
   const guests = seats.filter((s) => !s.onStage).length
   const say = (text: string, failed = false) =>
     setNote({ text, failed, about: useLayoutStore.getState().blueprint })
+  const served = blueprint.zones.reduce((sum, zone) => {
+    if (zone.type !== 'dining') return sum
+    return sum + seats.filter((s) => s.owner.startsWith(`${zone.id}-t`)).length * zone.sittings
+  }, 0)
+  const sittings = blueprint.zones.some((z) => z.type === 'dining' && z.sittings > 1)
   const filePicker = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<{ text: string; failed?: boolean; about: Blueprint } | null>(null)
   // A message goes away with the next change to the layout.
@@ -105,6 +112,7 @@ export function Arrange() {
         </p>
         <p className="totals">
           <strong>{guests}</strong> guest seats
+          {sittings && <span className="totals-served">{served} served in Dining rows</span>}
           {issues.size > 0 && <span className="totals-issues">{issues.size} to fix</span>}
         </p>
       </div>

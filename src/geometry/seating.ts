@@ -1,4 +1,5 @@
 import type { Blueprint, Pillar, Rect, Stage, Zone } from '../blueprint/types'
+import { diningLayout, type Dining, type LongTable } from './dining'
 import { facingAngle } from './facing'
 import { isOnStage, stageLayout, STEP_RUN, toHall } from './stage'
 
@@ -94,15 +95,17 @@ export function layoutSeating({ zones, pillars, tables: singles, chairs, stage }
   const pillarRects = pillars.map(pillarRect)
   const seats: Seat[] = []
   const tables: Table[] = []
+  const longTables: LongTable[] = []
   const addTable = (table: Table, places: number) => {
     tables.push(table)
+    const number = tables.length + longTables.length
     for (let i = 0; i < places; i++) {
       const angle = ((i + 0.5) / places) * Math.PI * 2
       const reach = table.radius + 1
       seats.push({
         id: `${table.id}-${i}`,
         owner: table.id,
-        label: `Table ${tables.length}, seat ${i + 1}`,
+        label: `Table ${number}, seat ${i + 1}`,
         x: table.x + Math.sin(angle) * reach,
         y: 0,
         z: table.z + Math.cos(angle) * reach,
@@ -111,9 +114,18 @@ export function layoutSeating({ zones, pillars, tables: singles, chairs, stage }
     }
   }
 
+  const addLongTable = (table: LongTable) => {
+    longTables.push(table)
+    const number = tables.length + longTables.length
+    table.chairs.forEach((chair, i) => {
+      seats.push({ id: `${table.id}-${i}`, owner: table.id, label: `Table ${number}, seat ${i + 1}`, y: 0, ...chair })
+    })
+  }
+
   for (const zone of zones) {
     if (zone.type === 'theater') seats.push(...theaterSeats(zone, pillarRects))
-    else for (const table of banquetTables(zone)) addTable(table, zone.chairsPerTable)
+    else if (zone.type === 'banquet') for (const table of banquetTables(zone)) addTable(table, zone.chairsPerTable)
+    else for (const table of diningLayout(zone).tables) addLongTable(table)
   }
   for (const t of singles) addTable({ id: t.id, x: t.x, z: t.z, radius: t.diameter / 2 }, t.chairs)
 
@@ -132,7 +144,7 @@ export function layoutSeating({ zones, pillars, tables: singles, chairs, stage }
       onStage,
     })
   }
-  return { seats, tables, sofa: stage ? sofaSeats(stage) : [] }
+  return { seats, tables, longTables, sofa: stage ? sofaSeats(stage) : [] }
 }
 
 /** Left and right are the sitter's own, looking out at the guests. */
@@ -149,8 +161,8 @@ function sofaSeats(stage: Stage): Seat[] {
 /** Gaps wider than this in front of a block are open floor, not an aisle to the stage. */
 const MAX_AISLE_REACH = 12
 
-/** The center aisle of a theater block, stretched to the stage steps when they are straight ahead. */
-export function aisleRect(zone: Theater, stage: Stage | undefined): Rect {
+/** The center aisle of a block of rows, stretched to the stage steps when they are straight ahead. */
+export function aisleRect(zone: Theater | Dining, stage: Stage | undefined): Rect {
   const alongX = zone.facing.endsWith('x')
   const toLow = zone.facing.startsWith('-')
   const across = alongX ? zone.z + zone.d / 2 : zone.x + zone.w / 2
@@ -171,6 +183,12 @@ export function aisleRect(zone: Theater, stage: Stage | undefined): Rect {
   return alongX
     ? { x: low, z: start, w: high - low, d: zone.centerAisle }
     : { x: start, z: low, w: zone.centerAisle, d: high - low }
+}
+
+/** How far a guest turns from facing straight ahead to look at the stage, in degrees. */
+export function turnToStage(seat: Seat, stage: Stage): number {
+  const toward = Math.atan2(stage.x - seat.x, stage.z - seat.z) - seat.heading
+  return Math.abs((Math.atan2(Math.sin(toward), Math.cos(toward)) * 180) / Math.PI)
 }
 
 /** Share of the stage front (0 to 1) that pillars hide from a seat. */

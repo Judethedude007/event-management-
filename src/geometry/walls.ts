@@ -24,21 +24,23 @@ export function localDoors(wall: Wall, hall: Hall, exits: Exit[]) {
     .filter((e) => e.wall === wall)
     .map((e) => {
       const from = flipped ? span - e.offset - e.width : e.offset
-      return { id: e.id, from, to: from + e.width }
+      return { id: e.id, type: e.type, from, to: from + e.width }
     })
     .sort((a, b) => a.from - b.from)
 }
 
 /** Solid wall between doors, divided into panel bays about 10 ft wide. */
 export function wallBays(span: number, doors: { from: number; to: number }[]) {
-  const edges = [0, ...doors.flatMap((d) => [d.from, d.to]), span]
   const bays: { from: number; to: number }[] = []
-  for (let i = 0; i < edges.length; i += 2) {
-    const length = edges[i + 1] - edges[i]
+  let start = 0
+  for (const door of [...doors, { from: span, to: span }]) {
+    const from = start
+    const length = door.from - from
+    start = Math.max(start, door.to)
     if (length < 1) continue
     const count = Math.max(1, Math.round(length / 10))
     for (let b = 0; b < count; b++) {
-      bays.push({ from: edges[i] + (b * length) / count, to: edges[i] + ((b + 1) * length) / count })
+      bays.push({ from: from + (b * length) / count, to: from + ((b + 1) * length) / count })
     }
   }
   return bays

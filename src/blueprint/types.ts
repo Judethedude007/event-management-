@@ -33,7 +33,8 @@ export interface Exit {
   /** Distance along the wall from its low-coordinate end to the near edge of the opening. */
   offset: number
   width: number
-  type: 'main' | 'emergency' | 'service'
+  /** 'main' is an entrance and 'exit' an ordinary way out. */
+  type: 'main' | 'exit' | 'emergency' | 'service'
   /** Depth into the hall that must stay clear. */
   clearance: number
 }
@@ -65,6 +66,22 @@ export type Zone =
       tableDiameter: number
       chairsPerTable: 6 | 8 | 10
       tablePitch: number
+    } & Rect)
+  | ({
+      id: ID
+      type: 'dining'
+      /** Toward the stage. Tables run this way, so guests turn to the side to watch. */
+      facing: Facing
+      /** Chairs along one long side of each table, or both. */
+      sides: 1 | 2
+      rowLength: number
+      /** Between the backs of rows where servers do not walk. */
+      rowGap: number
+      /** Where servers walk: beside every table, and between one table and the next behind it. */
+      serveAisle: number
+      centerAisle: number
+      /** How many times the seats are filled during the meal. */
+      sittings: number
     } & Rect)
 
 /** A single round table with chairs around it; x,z = center. */

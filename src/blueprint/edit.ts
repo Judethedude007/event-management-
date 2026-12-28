@@ -1,4 +1,5 @@
 import type { Blueprint, Counter, Exit, Facing, Hall, Light, Point, Rect, Stage, Zone } from './types'
+import { DOOR_WIDTH, placeDoor, wallLength } from './doors'
 import { itemBounds, type ItemRef } from './items'
 import { findIssues } from '../geometry/collision'
 import { facingAngle, turnFacing } from '../geometry/facing'
@@ -6,8 +7,8 @@ import { isOnStage, toHall } from '../geometry/stage'
 
 /** Pure edits: each takes a blueprint and returns a changed copy. */
 
-type List = 'zones' | 'tables' | 'chairs' | 'counters' | 'pillars'
-const LISTS = { zone: 'zones', table: 'tables', chair: 'chairs', counter: 'counters', pillar: 'pillars' } as const
+type List = 'zones' | 'tables' | 'chairs' | 'counters' | 'pillars' | 'exits'
+const LISTS = { zone: 'zones', table: 'tables', chair: 'chairs', counter: 'counters', pillar: 'pillars', door: 'exits' } as const
 
 const newId = () => `i${Math.random().toString(36).slice(2, 10)}`
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high))
@@ -47,6 +48,12 @@ export function shiftItem(bp: Blueprint, ref: ItemRef, dx: number, dz: number): 
     const moved = patchItem(bp, ref, { x: bp.stage.x + dx, z: bp.stage.z + dz })
     return carryChairs(moved, bp.stage, (x, z) => [x + dx, z + dz])
   }
+  if (ref.kind === 'door') {
+    const door = bp.exits.find((e) => e.id === ref.id)
+    if (!door) return bp
+    const along = door.wall === 'north' || door.wall === 'south' ? dx : dz
+    return along ? placeDoor(bp, ref.id, { offset: door.offset + along }) : bp
+  }
   const item = bp[LISTS[ref.kind]].find((i) => i.id === ref.id)
   return item ? patchItem(bp, ref, { x: item.x + dx, z: item.z + dz }) : bp
 }
@@ -60,7 +67,7 @@ export function rotateItem(bp: Blueprint, ref: ItemRef): Blueprint {
   switch (ref.kind) {
     case 'zone': {
       const zone = bp.zones.find((i) => i.id === ref.id)!
-      const facing = zone.type === 'theater' ? { facing: turnFacing(zone.facing) } : {}
+      const facing = zone.type !== 'banquet' ? { facing: turnFacing(zone.facing) } : {}
       return patchItem(bp, ref, { x, z, w: bounds.d, d: bounds.w, ...facing })
     }
     case 'counter': {
@@ -82,13 +89,14 @@ export function rotateItem(bp: Blueprint, ref: ItemRef): Blueprint {
       return patchItem(bp, ref, { heading: (chair.heading + 315) % 360 })
     }
     case 'table':
+    case 'door':
       return bp
   }
 }
 
 export const canResize = (ref: ItemRef) => ref.kind !== 'chair'
 export const canRotate = (bp: Blueprint, ref: ItemRef) =>
-  ref.kind !== 'table' && !(ref.kind === 'pillar' && bp.pillars.find((p) => p.id === ref.id)?.shape === 'round')
+  ref.kind !== 'table' && ref.kind !== 'door' && !(ref.kind === 'pillar' && bp.pillars.find((p) => p.id === ref.id)?.shape === 'round')
 
 /** Smallest and largest size an item can take, along x and z. */
 export function sizeLimits(bp: Blueprint, ref: ItemRef) {
@@ -104,6 +112,8 @@ export function sizeLimits(bp: Blueprint, ref: ItemRef) {
     }
     case 'counter':
       return same(bp.counters.find((c) => c.id === ref.id)?.shape === 'rect' ? 3 : 10, 100)
+    case 'door':
+      return same(DOOR_WIDTH.min, DOOR_WIDTH.max)
     case 'pillar':
       return same(1, 10)
     case 'table':
@@ -142,6 +152,13 @@ export function resizeItem(bp: Blueprint, ref: ItemRef, to: Rect): Blueprint {
       ])
       return patchItem(bp, ref, { x: to.x, z: to.z, points })
     }
+    case 'door': {
+      const { wall } = bp.exits.find((e) => e.id === ref.id)!
+      const alongX = wall === 'north' || wall === 'south'
+      const low = Math.max(0, alongX ? to.x : to.z)
+      const high = Math.min(wallLength(wall, bp.hall), alongX ? to.x + to.w : to.z + to.d)
+      return placeDoor(bp, ref.id, { offset: low, width: high - low })
+    }
     case 'chair':
       return bp
   }
@@ -157,7 +174,7 @@ export function deleteItem(bp: Blueprint, ref: ItemRef): Blueprint {
   return withSpots({ ...rest, chairs: bp.chairs.filter((c) => !isOnStage(stage, c)) })
 }
 
-export type NewItem = 'rows' | 'tables' | 'table' | 'chair' | 'food' | 'stage' | 'pillar'
+export type NewItem = 'rows' | 'dining' | 'door' | 'tables' | 'table' | 'chair' | 'food' | 'stage' | 'pillar'
 
 const COUNTER_DEPTH = 3
 
@@ -180,7 +197,7 @@ export function reshapeCounter(bp: Blueprint, ref: ItemRef, shape: Counter['shap
 
 const OPPOSITE: Record<Facing, Facing> = { '+x': '-x', '-x': '+x', '+z': '-z', '-z': '+z' }
 
-function create(bp: Blueprint, type: NewItem): { ref: ItemRef; bp: Blueprint } {
+function create(bp: Blueprint, type: Exclude<NewItem, 'door'>): { ref: ItemRef; bp: Blueprint } {
   const id = newId()
   const { hall } = bp
   const x = hall.length / 2
@@ -192,6 +209,18 @@ function create(bp: Blueprint, type: NewItem): { ref: ItemRef; bp: Blueprint } {
       const size = alongX ? { w: 15, d: 22 } : { w: 22, d: 15 }
       const zone: Zone = {
         id, type: 'theater', x, z, ...size, facing, seatWidth: 1.8, rowPitch: 3, centerAisle: 4, sideAisle: 0,
+      }
+      return { ref: { kind: 'zone', id }, bp: { ...bp, zones: [...bp.zones, zone] } }
+    }
+    case 'dining': {
+      const alongX = facing.endsWith('x')
+      // Two rows each side of a center aisle, or a single pair where the hall is narrow.
+      const wide = (alongX ? hall.width : hall.length) >= 48
+      const across = wide ? 39 : 17
+      const size = alongX ? { w: 16, d: across } : { w: across, d: 16 }
+      const zone: Zone = {
+        id, type: 'dining', x, z, ...size, facing, sides: 2, rowLength: 16, rowGap: 3.5, serveAisle: 4,
+        centerAisle: wide ? 5 : 0, sittings: 1,
       }
       return { ref: { kind: 'zone', id }, bp: { ...bp, zones: [...bp.zones, zone] } }
     }
@@ -247,8 +276,47 @@ function settle(bp: Blueprint, ref: ItemRef, near: { x: number; z: number }): Bl
   return bp
 }
 
+/** Solid wall kept between a new door and its neighbours. */
+const DOOR_SPACING = 4
+
+/** Moves a new door to the nearest clear stretch of wall, trying its own wall first. */
+function settleDoor(bp: Blueprint, id: string): Blueprint {
+  const door = bp.exits.find((e) => e.id === id)!
+  const walls: Exit['wall'][] = ['south', 'north', 'east', 'west']
+  for (const wall of [door.wall, ...walls.filter((w) => w !== door.wall)]) {
+    const span = wallLength(wall, bp.hall)
+    const near = wall === door.wall ? door.offset : Math.round((span - door.width) / 2)
+    const offsets = Array.from({ length: Math.floor(span - door.width) + 1 }, (_, i) => i)
+    offsets.sort((a, b) => Math.abs(a - near) - Math.abs(b - near))
+    for (const offset of offsets) {
+      const moved = placeDoor(bp, id, { wall, offset })
+      const crowded = bp.exits.some(
+        (e) =>
+          e.id !== id && e.wall === wall &&
+          offset < e.offset + e.width + DOOR_SPACING && e.offset < offset + door.width + DOOR_SPACING,
+      )
+      if (!crowded && !findIssues(moved).has(id)) return moved
+    }
+  }
+  return bp
+}
+
+/** The first doors added are the ones every hall needs. */
+function addDoor(bp: Blueprint): { bp: Blueprint; ref: ItemRef } {
+  const missing = (['main', 'emergency'] as const).find((type) => !bp.exits.some((e) => e.type === type))
+  const width = 6
+  // The entrance and emergency exit go on opposite sides; further doors go where there are fewest.
+  const busy = (wall: Exit['wall']) => bp.exits.filter((e) => e.wall === wall).length
+  const quietest = (['east', 'west', 'north', 'south'] as const).reduce((a, b) => (busy(b) < busy(a) ? b : a))
+  const wall = missing === 'main' ? 'south' : missing === 'emergency' ? 'north' : quietest
+  const offset = Math.round((wallLength(wall, bp.hall) - width) / 2)
+  const door: Exit = { id: newId(), wall, offset, width, type: missing ?? 'exit', clearance: 6 }
+  return { ref: { kind: 'door', id: door.id }, bp: settleDoor({ ...bp, exits: [...bp.exits, door] }, door.id) }
+}
+
 export function addItem(bp: Blueprint, type: NewItem): { bp: Blueprint; ref: ItemRef } {
   if (type === 'stage' && bp.stage) return { bp, ref: { kind: 'stage', id: 'stage' } }
+  if (type === 'door') return addDoor(bp)
   const made = create(bp, type)
   if (type === 'stage') return made
   return { ref: made.ref, bp: settle(made.bp, made.ref, { x: bp.hall.length / 2, z: bp.hall.width / 2 }) }
@@ -265,10 +333,9 @@ export function duplicateItem(bp: Blueprint, ref: ItemRef): { bp: Blueprint; ref
   if ('name' in copy && copy.name) copy.name = `${copy.name} copy`
   const copied = { kind: ref.kind, id: copy.id }
   const added = { ...bp, [key]: [...bp[key], copy] } as Blueprint
+  if (ref.kind === 'door') return { ref: copied, bp: settleDoor(added, copy.id) }
   return { ref: copied, bp: settle(added, copied, { x: bounds.x + bounds.w / 2, z: bounds.z + bounds.d / 2 }) }
 }
-
-const wallLength = (exit: Exit, hall: Hall) => (exit.wall === 'north' || exit.wall === 'south' ? hall.length : hall.width)
 
 /**
  * Changes the room's size. Doors and lamps keep their relative places, the stage keeps its
@@ -281,9 +348,9 @@ export function resizeHall(bp: Blueprint, hall: Hall): Blueprint {
     ...bp,
     hall,
     exits: bp.exits.map((e) => {
-      const width = Math.min(e.width, wallLength(e, hall))
-      const middle = ((e.offset + e.width / 2) * wallLength(e, hall)) / wallLength(e, bp.hall)
-      return { ...e, width, offset: clamp(Math.round(middle - width / 2), 0, wallLength(e, hall) - width) }
+      const width = Math.min(e.width, wallLength(e.wall, hall))
+      const middle = ((e.offset + e.width / 2) * wallLength(e.wall, hall)) / wallLength(e.wall, bp.hall)
+      return { ...e, width, offset: clamp(Math.round(middle - width / 2), 0, wallLength(e.wall, hall) - width) }
     }),
     lights: bp.lights.map((l) => ({ ...l, x: l.x * sx, z: l.z * sz, y: l.y + hall.height - bp.hall.height })),
   }
@@ -301,6 +368,8 @@ export function resizeHall(bp: Blueprint, hall: Hall): Blueprint {
   }
   if (next.stage) pullIn({ kind: 'stage', id: 'stage' })
   for (const [kind, key] of Object.entries(LISTS) as [ItemRef['kind'], List][]) {
+    // Doors were fitted to their walls above.
+    if (kind === 'door') continue
     for (const { id } of next[key]) pullIn({ kind, id })
   }
   return withSpots(next)

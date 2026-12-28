@@ -2,11 +2,13 @@ import { HallScene } from './scene/HallScene'
 import { useLayoutStore } from './store/layoutStore'
 import { useViewStore } from './store/viewStore'
 import { Arrange } from './ui/Arrange'
+import { MovePad } from './ui/MovePad'
 import { ViewSwitcher } from './ui/ViewSwitcher'
 
 export default function App() {
   const shown = useLayoutStore((state) => state.shown)
-  const arranging = useViewStore((state) => state.camera) === 'arrange'
+  const camera = useViewStore((state) => state.camera)
+  const arranging = camera === 'arrange'
   return (
     <div className="app">
       <ViewSwitcher />
@@ -15,6 +17,7 @@ export default function App() {
         <div className="scene" aria-hidden={arranging}>
           <HallScene blueprint={shown} />
         </div>
+        {camera === 'hall' && <MovePad />}
         {arranging && <Arrange />}
       </div>
     </div>

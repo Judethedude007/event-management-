@@ -226,7 +226,14 @@ export function Shell({ blueprint, children }: { blueprint: Blueprint; children?
 
   useFrame(({ camera }) => {
     const { x, y, z } = camera.position
-    const inside = { north: z > 0, south: z < hall.width, west: x > 0, east: x < hall.length }
+    // From above, a wall the camera is nearly over would only show as a thin slice, so it is hidden too.
+    const margin = Math.max(0, y - hall.height) * 0.35
+    const inside = {
+      north: z > margin,
+      south: hall.width - z > margin,
+      west: x > margin,
+      east: hall.length - x > margin,
+    }
     for (const wall of WALLS) {
       const group = walls.current[wall]
       if (group) group.visible = inside[wall]

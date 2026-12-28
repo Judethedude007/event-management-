@@ -150,15 +150,26 @@ export const glowTexture = () =>
     ctx.fillRect(0, 0, w, w)
   })
 
-export const exitSignTexture = () =>
-  paint(256, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#0b7a43'
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#fff'
-    ctx.font = '700 82px system-ui, sans-serif'
+/** Order of the signs on the sheet, top to bottom. */
+export const SIGN_ORDER = ['main', 'exit', 'emergency', 'service'] as const
+
+/** A sheet with one sign above another, for each type of door. */
+export const doorSignTexture = () =>
+  paint(512, 1024, (ctx, w, h) => {
+    const words = { main: ['ENTRANCE'], exit: ['EXIT'], emergency: ['EMERGENCY', 'EXIT'], service: ['SERVICE'] }
+    const cell = h / SIGN_ORDER.length
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText('EXIT', w / 2, h / 2 + 6)
+    SIGN_ORDER.forEach((type, i) => {
+      ctx.fillStyle = type === 'service' ? '#3a3f4a' : '#0b7a43'
+      ctx.fillRect(0, i * cell, w, cell)
+      ctx.fillStyle = '#fff'
+      const lines = words[type]
+      ctx.font = `700 ${{ main: 92, exit: 160, emergency: 80, service: 104 }[type]}px system-ui, sans-serif`
+      lines.forEach((line, n) => {
+        ctx.fillText(line, w / 2, i * cell + (cell * (n + 1)) / (lines.length + 1) + (lines.length > 1 ? (n - 0.5) * 12 : 0) + 6)
+      })
+    })
   })
 
 export interface Glow {

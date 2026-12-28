@@ -107,6 +107,22 @@ button:disabled {
   color: var(--ivory);
 }
 
+.for-touch,
+.move-pad {
+  display: none;
+}
+
+.reset {
+  flex: none;
+  min-height: 38px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid #8a6a3c;
+  border-radius: 8px;
+  background: none;
+  font-weight: 600;
+}
+
 /* Arrange mode */
 
 .arrange {
@@ -300,6 +316,22 @@ button:disabled {
   margin-bottom: 10px;
 }
 
+.seat-count {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ivory);
+}
+
+.note.wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.totals-served {
+  margin-left: 12px;
+  color: var(--muted);
+}
+
 /* Floor plan */
 
 .plan {
@@ -335,19 +367,6 @@ button:disabled {
   fill: var(--muted);
 }
 
-.plan-exit rect {
-  fill: #22c55e;
-  fill-opacity: 0.22;
-}
-
-.plan-exit line {
-  stroke: #22c55e;
-}
-
-.plan-exit text {
-  fill: #14532d;
-}
-
 .plan-item {
   --tone: #3b82f6;
   cursor: move;
@@ -360,6 +379,44 @@ button:disabled {
 
 .plan-stage {
   --tone: #8b5cf6;
+}
+
+/* The clear floor inside a door, and the strip along the wall it is dragged by. */
+.plan-door {
+  --tone: #22c55e;
+}
+
+.plan-clear {
+  fill: var(--tone);
+  fill-opacity: 0.22;
+  stroke: none;
+}
+
+.plan-door line {
+  stroke: var(--tone);
+}
+
+.plan-door .plan-door-grip {
+  stroke: transparent;
+}
+
+.plan-door text {
+  fill: #14532d;
+  stroke: none;
+}
+
+.plan-door.has-issue text {
+  fill: #7f1d1d;
+}
+
+.plan-door:focus-visible .plan-clear {
+  stroke: #000;
+}
+
+.plan-serving {
+  fill: #22c55e;
+  fill-opacity: 0.25;
+  stroke: none;
 }
 
 .plan-pillar {
@@ -453,19 +510,90 @@ button:disabled {
   cursor: nesw-resize;
 }
 
+@media (pointer: coarse), (max-width: 760px) {
+  .for-mouse {
+    display: none;
+  }
+
+  .for-touch {
+    display: inline;
+  }
+
+  .move-pad {
+    position: absolute;
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-areas: '. forward .' 'left back right';
+    gap: 6px;
+  }
+
+  .move-pad button {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    border: 1px solid #8a6a3c;
+    border-radius: 10px;
+    background: rgb(34 21 17 / 0.88);
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .move-pad button:active {
+    background: var(--brass);
+    color: var(--ink);
+  }
+
+  .move-pad svg {
+    width: 26px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .move-forward {
+    grid-area: forward;
+  }
+
+  .move-left {
+    grid-area: left;
+  }
+
+  .move-right {
+    grid-area: right;
+  }
+
+  .move-back {
+    grid-area: back;
+  }
+}
+
 @media (max-width: 760px) {
   .topbar {
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .views {
+    flex: 1 0 100%;
+    box-sizing: border-box;
   }
 
   .views button {
     flex: 1;
   }
 
+  .reset {
+    min-height: 44px;
+    margin: 0;
+  }
+
   .status {
+    flex: 1;
     min-height: 20px;
-    text-align: center;
     font-size: 13px;
   }
 

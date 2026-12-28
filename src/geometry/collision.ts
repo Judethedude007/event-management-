@@ -1,5 +1,6 @@
 import type { Blueprint, Counter, Rect } from '../blueprint/types'
 import { itemName, listItems, type ItemRef } from '../blueprint/items'
+import { CHAIR_REACH, diningLayout } from './dining'
 import { exitClearanceRect } from './footprints'
 import { pointInPolygon } from './polygon'
 import { banquetTables, overlaps, pillarRect } from './seating'
@@ -7,8 +8,10 @@ import { isOnStage, platformRect, stepsRect } from './stage'
 
 export const MIN_AISLE = 3.5
 export const MIN_QUEUE = 6
-/** From a table's edge to the back of a chair drawn up to it. */
-const CHAIR_REACH = 1.75
+/** Room for a server carrying dishes. */
+export const MIN_SERVING = 4
+/** Problems with the hall itself are listed under this id. */
+export const HALL_ISSUE = 'hall'
 
 type Shape = Rect | { x: number; z: number; r: number }
 const isCircle = (s: Shape): s is { x: number; z: number; r: number } => 'r' in s
@@ -65,6 +68,8 @@ function shapes(bp: Blueprint, ref: ItemRef): Shape[] {
       return counterRects(bp.counters.find((c) => c.id === ref.id)!)
     case 'stage':
       return [platformRect(bp.stage!), stepsRect(bp.stage!)]
+    case 'door':
+      return [exitClearanceRect(bp.exits.find((e) => e.id === ref.id)!, bp.hall)]
     case 'pillar':
       return [pillarRect(bp.pillars.find((p) => p.id === ref.id)!)]
     case 'table': {
@@ -95,7 +100,6 @@ function gapBetween(a: Rect, b: Rect): number | null {
 }
 
 const feet = (n: number) => `${Math.round(n * 10) / 10} ft`
-const EXIT_NAMES = { main: 'main exit', emergency: 'emergency exit', service: 'service door' }
 
 /** Everything wrong with a layout, by item id. */
 export function findIssues(bp: Blueprint): Map<string, string[]> {
@@ -105,16 +109,29 @@ export function findIssues(bp: Blueprint): Map<string, string[]> {
     if (!list.includes(text)) issues.set(id, [...list, text])
   }
   const { hall, stage } = bp
-  const items = listItems(bp).map((ref) => ({ ref, name: itemName(bp, ref), shapes: shapes(bp, ref) }))
+  const all = listItems(bp).map((ref) => ({ ref, name: itemName(bp, ref), shapes: shapes(bp, ref) }))
+  const items = all.filter(({ ref }) => ref.kind !== 'door')
+  const doors = all.filter(({ ref }) => ref.kind === 'door')
   const standsOnStage = (ref: ItemRef) =>
     ref.kind === 'chair' && isOnStage(stage, bp.chairs.find((c) => c.id === ref.id)!)
 
-  for (const { ref, shapes } of items) {
+  if (!bp.exits.some((e) => e.type === 'main')) report(HALL_ISSUE, 'No entrance')
+  if (!bp.exits.some((e) => e.type === 'emergency')) report(HALL_ISSUE, 'No emergency exit')
+  bp.exits.forEach((a, i) => {
+    for (const b of bp.exits.slice(i + 1)) {
+      if (a.wall !== b.wall || a.offset >= b.offset + b.width || b.offset >= a.offset + a.width) continue
+      report(a.id, `Overlaps ${itemName(bp, { kind: 'door', id: b.id })}`)
+      report(b.id, `Overlaps ${itemName(bp, { kind: 'door', id: a.id })}`)
+    }
+  })
+
+  for (const { ref, name, shapes } of items) {
     if (!shapes.every((s) => isInside(s, hall.length, hall.width))) report(ref.id, 'Outside the hall')
     if (standsOnStage(ref)) continue
-    for (const exit of bp.exits) {
-      const clear = exitClearanceRect(exit, hall)
-      if (shapes.some((s) => hit(s, clear))) report(ref.id, `Blocks the ${EXIT_NAMES[exit.type]}`)
+    for (const door of doors) {
+      if (!shapes.some((s) => door.shapes.some((clear) => hit(s, clear)))) continue
+      report(ref.id, `Blocks ${door.name}`)
+      report(door.ref.id, `Blocked by ${name}`)
     }
   }
 
@@ -128,7 +145,10 @@ export function findIssues(bp: Blueprint): Map<string, string[]> {
         // Rows leave out the chairs a pillar would hit. Table groups only clash at a table.
         if (zone.type === 'theater') continue
         left = pillar.shapes
-        right = banquetTables(zone).map((t) => ({ x: t.x, z: t.z, r: t.radius + CHAIR_REACH }))
+        right =
+          zone.type === 'dining'
+            ? diningLayout(zone).tables.map((t) => t.footprint)
+            : banquetTables(zone).map((t) => ({ x: t.x, z: t.z, r: t.radius + CHAIR_REACH }))
       }
       if (left.some((s) => right.some((t) => hit(s, t)))) {
         report(a.ref.id, `Overlaps ${b.name}`)
@@ -147,6 +167,14 @@ export function findIssues(bp: Blueprint): Map<string, string[]> {
   })
 
   for (const zone of bp.zones) {
+    if (zone.type === 'dining') {
+      if (diningLayout(zone).tables.length === 0) report(zone.id, 'Too small for one table with chairs')
+      if (zone.serveAisle < MIN_SERVING) report(zone.id, `Serving aisle is ${feet(zone.serveAisle)}; servers need ${MIN_SERVING} ft`)
+      if (zone.rowGap < MIN_AISLE) report(zone.id, `Gap between rows is ${feet(zone.rowGap)}; it needs ${MIN_AISLE} ft`)
+      if (zone.centerAisle > 0 && zone.centerAisle < MIN_AISLE) {
+        report(zone.id, `Center aisle is ${feet(zone.centerAisle)}; it needs ${MIN_AISLE} ft`)
+      }
+    }
     if (zone.type !== 'theater') continue
     for (const [name, size] of [['Center', zone.centerAisle], ['Side', zone.sideAisle]] as const) {
       if (size > 0 && size < MIN_AISLE) report(zone.id, `${name} aisle is ${feet(size)}; it needs ${MIN_AISLE} ft`)
@@ -156,6 +184,11 @@ export function findIssues(bp: Blueprint): Map<string, string[]> {
   for (const counter of bp.counters) {
     if (counter.queueDepth < MIN_QUEUE) report(counter.id, `Queue space is ${feet(counter.queueDepth)}; it needs ${MIN_QUEUE} ft`)
     const queue = queueRect(counter)
+    for (const door of doors) {
+      if (!door.shapes.some((clear) => hit(clear, queue))) continue
+      report(counter.id, `Queue stands in front of ${door.name}`)
+      report(door.ref.id, `Blocked by the queue for ${itemName(bp, { kind: 'counter', id: counter.id })}`)
+    }
     if (!isInside(queue, hall.length, hall.width)) report(counter.id, 'Queue space runs into a wall')
     for (const other of items) {
       if (other.ref.id === counter.id || standsOnStage(other.ref)) continue

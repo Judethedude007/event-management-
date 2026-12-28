@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { doorLabel, nearestWall, placeDoor } from '../blueprint/doors'
 import { canResize, resizeItem, shiftItem, sizeLimits } from '../blueprint/edit'
 import { itemBounds, itemName, listItems, type ItemRef } from '../blueprint/items'
 import type { Blueprint, Rect } from '../blueprint/types'
 import { queueRect } from '../geometry/collision'
+import { DINING_TABLE_WIDTH, diningLayout } from '../geometry/dining'
 import { exitClearanceRect } from '../geometry/footprints'
 import { layoutSeating, type Seat } from '../geometry/seating'
 import { stepsRect } from '../geometry/stage'
@@ -13,6 +15,8 @@ const MARGIN = 5
 
 type Corner = readonly [0 | 1, 0 | 1]
 const CORNERS: Corner[] = [[0, 0], [1, 0], [1, 1], [0, 1]]
+/** A door only gets wider or narrower, so it has a handle at each end. */
+const endsOf = (b: Rect): Corner[] => (b.w > b.d ? [[0, 0], [1, 0]] : [[0, 0], [0, 1]])
 
 interface Drag {
   ref: ItemRef
@@ -30,6 +34,15 @@ function moved(drag: Drag, dx: number, dz: number): Blueprint {
   const x = bounds.x + (centered ? bounds.w / 2 : 0)
   const z = bounds.z + (centered ? bounds.d / 2 : 0)
   return shiftItem(base, ref, Math.round(x + dx) - x, Math.round(z + dz) - z)
+}
+
+/** A door slides along its wall, and jumps to whichever wall the pointer is nearest. */
+function movedDoor({ ref, base, bounds, start }: Drag, now: { x: number; z: number }): Blueprint {
+  const door = base.exits.find((e) => e.id === ref.id)!
+  const { wall, along } = nearestWall(now, base.hall)
+  const alongX = wall === 'north' || wall === 'south'
+  const grabbed = wall === door.wall ? (alongX ? start.x - bounds.x : start.z - bounds.z) : door.width / 2
+  return placeDoor(base, ref.id, { wall, offset: Math.round(along - grabbed) })
 }
 
 function resized({ ref, bounds: b, base, corner }: Drag, dx: number, dz: number): Blueprint {
@@ -108,7 +121,7 @@ export function PlanView({ issues }: { issues: Map<string, string[]> }) {
     const dz = now.z - current.start.z
     // A press that barely moves is a tap to select, and must not nudge the item onto the grid.
     if (blueprint === current.base && Math.hypot(dx, dz) * pixelsPerFoot < 4) return
-    preview(current.corner ? resized(current, dx, dz) : moved(current, dx, dz))
+    preview(current.corner ? resized(current, dx, dz) : current.ref.kind === 'door' ? movedDoor(current, now) : moved(current, dx, dz))
   }
   const finish = () => {
     const current = drag.current
@@ -130,12 +143,63 @@ export function PlanView({ issues }: { issues: Map<string, string[]> }) {
       return s.owner === ref.id || (ref.kind === 'zone' && s.owner.startsWith(`${ref.id}-t`))
     })
     const bounds = itemBounds(blueprint, ref)!
+    const zone = ref.kind === 'zone' ? blueprint.zones.find((z) => z.id === ref.id) : undefined
+    const dining = zone?.type === 'dining' ? diningLayout(zone) : null
     const chairs = own.map((seat) => <ChairMark key={seat.id} seat={seat} />)
     switch (ref.kind) {
+      case 'door': {
+        const door = blueprint.exits.find((e) => e.id === ref.id)!
+        const clear = exitClearanceRect(door, hall)
+        const alongX = door.wall === 'north' || door.wall === 'south'
+        const wall = door.wall === 'south' ? hall.width : door.wall === 'east' ? hall.length : 0
+        const [a, b] = [door.offset, door.offset + door.width]
+        const name = door.type === 'emergency' ? 'Emergency' : doorLabel(door.type)
+        // Written along the wall's direction when the doorway is too narrow to read across.
+        const [cx, cz] = [clear.x + clear.w / 2, clear.z + clear.d / 2]
+        const upright = clear.w * pixelsPerFoot < name.length * 6 && clear.d >= clear.w
+        return (
+          <>
+            <rect className="plan-clear" {...rectProps(clear)} />
+            <line
+              x1={alongX ? a : wall}
+              x2={alongX ? b : wall}
+              y1={alongX ? wall : a}
+              y2={alongX ? wall : b}
+              strokeWidth={px(7)}
+            />
+            <line
+              className="plan-door-grip"
+              x1={alongX ? a : wall}
+              x2={alongX ? b : wall}
+              y1={alongX ? wall : a}
+              y2={alongX ? wall : b}
+              strokeWidth={px(26)}
+            />
+            <text x={cx} y={cz} fontSize={px(11)} transform={upright ? `rotate(-90 ${cx} ${cz})` : undefined}>
+              {name}
+            </text>
+          </>
+        )
+      }
       case 'zone':
         return (
           <>
             <rect className="plan-body" {...rectProps(bounds)} rx={px(3)} />
+            {dining?.serving.map((r, i) => (
+              <rect key={i} className="plan-serving" {...rectProps(r)} />
+            ))}
+            {dining?.tables.map((t) => (
+              <rect
+                key={t.id}
+                className="plan-table"
+                {...rectProps({
+                  x: t.x - (t.alongX ? t.length : DINING_TABLE_WIDTH) / 2,
+                  z: t.z - (t.alongX ? DINING_TABLE_WIDTH : t.length) / 2,
+                  w: t.alongX ? t.length : DINING_TABLE_WIDTH,
+                  d: t.alongX ? DINING_TABLE_WIDTH : t.length,
+                })}
+              />
+            ))}
             {tables
               .filter((t) => t.id.startsWith(`${ref.id}-t`))
               .map((t) => (
@@ -199,7 +263,7 @@ export function PlanView({ issues }: { issues: Map<string, string[]> }) {
   }
 
   const label = (ref: ItemRef) => {
-    if (ref.kind === 'chair' || ref.kind === 'pillar') return null
+    if (ref.kind === 'chair' || ref.kind === 'pillar' || ref.kind === 'door') return null
     const b = itemBounds(blueprint, ref)!
     const name = itemName(blueprint, ref)
     // Food labels sit on the counter itself when it is long enough, else beside it.
@@ -264,28 +328,6 @@ export function PlanView({ issues }: { issues: Map<string, string[]> }) {
         {hall.width} ft
       </text>
 
-      {blueprint.exits.map((exit) => {
-        const clear = exitClearanceRect(exit, hall)
-        const alongX = exit.wall === 'north' || exit.wall === 'south'
-        const wall = exit.wall === 'south' ? hall.width : exit.wall === 'east' ? hall.length : 0
-        const [a, b] = [exit.offset, exit.offset + exit.width]
-        return (
-          <g key={exit.id} className="plan-exit">
-            <rect {...rectProps(clear)} />
-            <line
-              x1={alongX ? a : wall}
-              x2={alongX ? b : wall}
-              y1={alongX ? wall : a}
-              y2={alongX ? wall : b}
-              strokeWidth={px(7)}
-            />
-            <text x={clear.x + clear.w / 2} y={clear.z + clear.d / 2} fontSize={px(11)}>
-              {exit.type === 'main' ? 'Entrance' : exit.type === 'service' ? 'Service' : 'Exit'}
-            </text>
-          </g>
-        )
-      })}
-
       {items.map((ref) => (
         <g
           key={ref.id}
@@ -312,7 +354,7 @@ export function PlanView({ issues }: { issues: Map<string, string[]> }) {
         <g className="plan-selection">
           <rect {...rectProps(outline)} strokeWidth={px(2)} strokeDasharray={`${px(6)} ${px(4)}`} />
           {canResize(selected) &&
-            CORNERS.map((corner) => (
+            (selected.kind === 'door' ? endsOf(bounds!) : CORNERS).map((corner) => (
               <g
                 key={corner.join()}
                 className={corner[0] === corner[1] ? 'handle-nwse' : 'handle-nesw'}

@@ -16,6 +16,9 @@ interface ViewState {
   sitIn: (seat: Seat) => void
   showHall: () => void
   arrange: () => void
+  /** Goes up by one each time the Hall view is asked to go back to where it started. */
+  resets: number
+  resetHall: () => void
 }
 
 /** The zone map has no button yet; open it with ?level=1. */
@@ -30,6 +33,8 @@ export const useViewStore = create<ViewState>((set, get) => {
     viewMode: startLevel,
     camera: 'hall',
     seat: null,
+    resets: 0,
+    resetHall: () => set((state) => ({ resets: state.resets + 1 })),
     sitIn: (seat) => {
       leaveArrange()
       set({ seat, camera: 'seat' })

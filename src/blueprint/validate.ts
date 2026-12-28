@@ -56,7 +56,7 @@ export function parseBlueprint(input: unknown): Blueprint {
   }
   for (const e of bp.exits) {
     const wallLength = e.wall === 'north' || e.wall === 'south' ? length : width
-    check(WALLS.includes(e.wall) && ['main', 'emergency', 'service'].includes(e.type), `exit ${e.id} needs a wall and type`)
+    check(WALLS.includes(e.wall) && ['main', 'exit', 'emergency', 'service'].includes(e.type), `exit ${e.id} needs a wall and type`)
     check(
       numbers(e.offset, e.clearance) && sizes(e.width) && e.offset >= 0 && e.offset + e.width <= wallLength,
       `exit ${e.id} does not fit on its wall`,
@@ -74,7 +74,11 @@ export function parseBlueprint(input: unknown): Blueprint {
     const detailed =
       z.type === 'theater'
         ? FACINGS.includes(z.facing) && z.seatWidth >= 1 && z.rowPitch >= 1.5 && numbers(z.centerAisle, z.sideAisle)
-        : z.type === 'banquet' && z.tableDiameter >= 2 && z.tablePitch >= 4 && z.chairsPerTable > 0 && z.chairsPerTable <= 20
+        : z.type === 'dining'
+          ? FACINGS.includes(z.facing) && [1, 2].includes(z.sides) && z.rowLength >= 4 &&
+            [z.rowGap, z.serveAisle, z.centerAisle].every((v) => Number.isFinite(v) && v >= 0) &&
+            Number.isInteger(z.sittings) && z.sittings >= 1 && z.sittings <= 20
+          : z.type === 'banquet' && z.tableDiameter >= 2 && z.tablePitch >= 4 && z.chairsPerTable > 0 && z.chairsPerTable <= 20
     check(placed && detailed, `seating block ${z.id} is incomplete`)
   }
   for (const t of bp.tables) {

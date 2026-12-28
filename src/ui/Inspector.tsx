@@ -9,9 +9,12 @@ import {
   shiftItem,
   sizeLimits,
 } from '../blueprint/edit'
+import { DOOR_TYPES, DOOR_WIDTH, placeDoor, wallLength } from '../blueprint/doors'
 import { itemBounds, itemName, listItems, type ItemRef } from '../blueprint/items'
-import type { Counter, Facing } from '../blueprint/types'
+import type { Counter, Exit, Facing, Wall, Zone } from '../blueprint/types'
 import { HALL_LIMITS } from '../blueprint/validate'
+import { HALL_ISSUE } from '../geometry/collision'
+import { diningLayout } from '../geometry/dining'
 import { useLayoutStore, weddingSample } from '../store/layoutStore'
 import { deleteSelected, duplicateSelected } from './actions'
 import { FieldGrid, NumberField, SelectField } from './fields'
@@ -24,6 +27,7 @@ export function HallSettings({ issues }: { issues: Map<string, string[]> }) {
   const { hall } = blueprint
   const { minSide, maxSide, minHeight, maxHeight } = HALL_LIMITS
   const resize = (patch: Partial<typeof hall>) => commit(resizeHall(blueprint, { ...hall, ...patch }))
+  const missing = issues.get(HALL_ISSUE) ?? []
   const flagged = listItems(blueprint).filter((ref) => issues.has(ref.id))
 
   return (
@@ -49,8 +53,15 @@ export function HallSettings({ issues }: { issues: Map<string, string[]> }) {
         <p className="note">Blank keeps the size above. Undo brings the old layout back.</p>
       </section>
       <section>
-        <h2>{flagged.length ? `To fix (${flagged.length})` : 'Checks'}</h2>
-        {flagged.length === 0 && <p className="note">Nothing overlaps, exits are clear, and every food section has queue space.</p>}
+        <h2>{issues.size ? `To fix (${issues.size})` : 'Checks'}</h2>
+        {issues.size === 0 && <p className="note">Nothing overlaps, exits are clear, and every food section has queue space.</p>}
+        {missing.length > 0 && (
+          <ul className="item-issues">
+            {missing.map((text) => (
+              <li key={text}>{text}. Add a door and choose its type.</li>
+            ))}
+          </ul>
+        )}
         <ul className="issues">
           {flagged.map((ref) => (
             <li key={ref.id}>
@@ -63,6 +74,7 @@ export function HallSettings({ issues }: { issues: Map<string, string[]> }) {
             </li>
           ))}
         </ul>
+        <p className="note">These are planning estimates, not fire or building code approval.</p>
       </section>
     </>
   )
@@ -112,8 +124,12 @@ export function ItemSettings({ item, issues }: { item: ItemRef; issues: string[]
       </section>
       <section>
         <FieldGrid>
-          <NumberField label="From left wall" value={bounds.x} min={0} max={hall.length} onCommit={(x) => move(x - bounds.x, 0)} />
-          <NumberField label="From top wall" value={bounds.z} min={0} max={hall.width} onCommit={(z) => move(0, z - bounds.z)} />
+          {item.kind !== 'door' && (
+            <>
+              <NumberField label="From left wall" value={bounds.x} min={0} max={hall.length} onCommit={(x) => move(x - bounds.x, 0)} />
+              <NumberField label="From top wall" value={bounds.z} min={0} max={hall.width} onCommit={(z) => move(0, z - bounds.z)} />
+            </>
+          )}
           {item.kind === 'table' ? (
             <NumberField
               label="Across"
@@ -126,7 +142,8 @@ export function ItemSettings({ item, issues }: { item: ItemRef; issues: string[]
               }}
             />
           ) : (
-            item.kind !== 'chair' && (
+            item.kind !== 'chair' &&
+            item.kind !== 'door' && (
               <>
                 <NumberField label="Size across" value={bounds.w} min={minW} max={max} onCommit={(w) => commit(resizeItem(blueprint, item, { ...bounds, w }))} />
                 <NumberField label="Size down" value={bounds.d} min={minD} max={max} onCommit={(d) => commit(resizeItem(blueprint, item, { ...bounds, d }))} />
@@ -146,6 +163,7 @@ function ItemOptions({ item }: { item: ItemRef }) {
   switch (item.kind) {
     case 'zone': {
       const zone = blueprint.zones.find((z) => z.id === item.id)!
+      if (zone.type === 'dining') return <DiningOptions item={item} zone={zone} />
       if (zone.type === 'banquet') {
         return (
           <>
@@ -166,6 +184,8 @@ function ItemOptions({ item }: { item: ItemRef }) {
         </>
       )
     }
+    case 'door':
+      return <DoorOptions item={item} door={blueprint.exits.find((e) => e.id === item.id)!} />
     case 'table': {
       const table = blueprint.tables.find((t) => t.id === item.id)!
       return <NumberField label="Chairs" unit="" value={table.chairs} min={0} max={12} onCommit={(n) => patch({ chairs: Math.round(n) })} />
@@ -177,6 +197,60 @@ function ItemOptions({ item }: { item: ItemRef }) {
     default:
       return null
   }
+}
+
+const WALL_NAMES: [Wall, string][] = [['north', 'Top'], ['south', 'Bottom'], ['west', 'Left'], ['east', 'Right']]
+
+function DoorOptions({ item, door }: { item: ItemRef; door: Exit }) {
+  const { blueprint, commit } = useLayoutStore()
+  const span = wallLength(door.wall, blueprint.hall)
+  const alongX = door.wall === 'north' || door.wall === 'south'
+  const put = (to: Parameters<typeof placeDoor>[2]) => commit(placeDoor(blueprint, item.id, to))
+  /** Keeps the door the same share of the way along the new wall. */
+  const changeWall = (wall: Wall) => {
+    const share = (door.offset + door.width / 2) / span
+    put({ wall, offset: Math.round(share * wallLength(wall, blueprint.hall) - door.width / 2) })
+  }
+  return (
+    <>
+      <SelectField label="Type" value={door.type} options={DOOR_TYPES} onChange={(type) => commit(patchItem(blueprint, item, { type }))} />
+      <SelectField label="Wall" value={door.wall} options={WALL_NAMES} onChange={changeWall} />
+      <NumberField label={alongX ? 'From left corner' : 'From top corner'} value={door.offset} min={0} max={span - door.width} onCommit={(offset) => put({ offset })} />
+      <NumberField label="Door width" value={door.width} min={DOOR_WIDTH.min} max={Math.min(DOOR_WIDTH.max, span)} onCommit={(width) => put({ width })} />
+    </>
+  )
+}
+
+function DiningOptions({ item, zone }: { item: ItemRef; zone: Extract<Zone, { type: 'dining' }> }) {
+  const { blueprint, commit } = useLayoutStore()
+  const patch = (change: Partial<typeof zone>) => commit(patchItem(blueprint, item, change))
+  const { tables } = diningLayout(zone)
+  const seats = tables.reduce((sum, t) => sum + t.chairs.length, 0)
+  return (
+    <>
+      <p className="seat-count">
+        <strong>{seats}</strong> seats at {tables.length} {tables.length === 1 ? 'table' : 'tables'}
+        {zone.sittings > 1 && (
+          <>
+            <br />
+            <strong>{seats * zone.sittings}</strong> guests served in {zone.sittings} sittings
+          </>
+        )}
+      </p>
+      <SelectField
+        label="Chairs"
+        value={String(zone.sides)}
+        options={[['2', 'Both sides'], ['1', 'One side']]}
+        onChange={(sides) => patch({ sides: sides === '1' ? 1 : 2 })}
+      />
+      <NumberField label="Sittings" unit="" value={zone.sittings} min={1} max={10} onCommit={(n) => patch({ sittings: Math.round(n) })} />
+      <NumberField label="Row length" value={zone.rowLength} min={4} max={100} step={2} onCommit={(rowLength) => patch({ rowLength })} />
+      <NumberField label="Center aisle" value={zone.centerAisle} min={0} max={20} step={0.5} onCommit={(centerAisle) => patch({ centerAisle })} />
+      <NumberField label="Serving aisle" value={zone.serveAisle} min={2} max={12} step={0.5} onCommit={(serveAisle) => patch({ serveAisle })} />
+      <NumberField label="Gap between rows" value={zone.rowGap} min={1} max={12} step={0.5} onCommit={(rowGap) => patch({ rowGap })} />
+      <p className="note wide">Every table has a serving aisle (green) along one side. Guests turn to the side to watch the stage.</p>
+    </>
+  )
 }
 
 function CounterOptions({ item, counter }: { item: ItemRef; counter: Counter }) {

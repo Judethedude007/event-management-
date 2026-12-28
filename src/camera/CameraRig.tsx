@@ -5,6 +5,8 @@ import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import type { Blueprint } from '../blueprint/types'
 import type { Seat } from '../geometry/seating'
+import type { Hall } from '../blueprint/types'
+import { directionForKey, movement } from './movement'
 import { SHOW_PARKING, useViewStore } from '../store/viewStore'
 
 const EYE_HEIGHT = 4
@@ -65,8 +67,8 @@ function hallShot({ hall, stage, parking }: Blueprint, aspect: number, viewMode:
     .addScaledVector(right, across.offset)
     .addScaledVector(up, vertical.offset)
     .addScaledVector(forward, depth)
-  const center = new THREE.Vector3(hall.length / 2, 0, hall.width / 2)
-  const lookAt = position.clone().addScaledVector(forward, center.dot(forward) - depth)
+  // Turn around the spot on the floor in the middle of the picture.
+  const lookAt = position.clone().addScaledVector(forward, -position.y / forward.y)
   return { position, lookAt, fov: HALL_FOV }
 }
 
@@ -81,10 +83,26 @@ function seatShot(seat: Seat, { stage }: Blueprint): Shot {
   return { position, lookAt, fov: SEAT_FOV }
 }
 
+/** Shifts the view so the point it turns around stays on the hall floor. */
+function keepInHall(controls: OrbitControlsImpl, hall: Hall) {
+  const { target, object } = controls
+  const dx = THREE.MathUtils.clamp(target.x, 0, hall.length) - target.x
+  const dz = THREE.MathUtils.clamp(target.z, 0, hall.width) - target.z
+  if (dx === 0 && dz === 0) return
+  target.x += dx
+  target.z += dz
+  object.position.x += dx
+  object.position.z += dz
+}
+
+/** Share of the distance to the floor covered in a second, so movement feels the same at any zoom. */
+const MOVE_SPEED = 0.6
+
 export function CameraRig({ blueprint }: { blueprint: Blueprint }) {
   const mode = useViewStore((state) => state.camera)
   const seat = useViewStore((state) => state.seat)
   const viewMode = useViewStore((state) => state.viewMode)
+  const resets = useViewStore((state) => state.resets)
   const get = useThree((state) => state.get)
   const invalidate = useThree((state) => state.invalidate)
   const canvas = useThree((state) => state.gl.domElement)
@@ -110,9 +128,37 @@ export function CameraRig({ blueprint }: { blueprint: Blueprint }) {
     const instant = !placed.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     placed.current = true
     controls.current!.enabled = false
+    movement.clear()
     move.current = { from, to, progress: instant ? 1 : 0 }
     invalidate()
-  }, [mode, seat, blueprint, viewMode, get, invalidate])
+  }, [mode, seat, blueprint, viewMode, resets, get, invalidate])
+
+  // Arrow keys and WASD walk the Hall view over the floor.
+  useEffect(() => {
+    if (mode !== 'hall') return
+    const stop = movement.onStart(invalidate)
+    const down = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.target instanceof Element && event.target.closest('input, select, textarea')) return
+      const direction = directionForKey(event)
+      if (!direction) return
+      event.preventDefault()
+      movement.press(direction)
+    }
+    const up = (event: KeyboardEvent) => {
+      const direction = directionForKey(event)
+      if (direction) movement.release(direction)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', movement.releaseAll)
+    return () => {
+      stop()
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', movement.releaseAll)
+    }
+  }, [mode, invalidate])
 
   // In a chair the wheel zooms the lens, because the head stays put.
   useEffect(() => {
@@ -130,8 +176,25 @@ export function CameraRig({ blueprint }: { blueprint: Blueprint }) {
 
   useFrame((state, delta) => {
     const current = move.current
-    if (!current) return
     const lens = state.camera as THREE.PerspectiveCamera
+    if (!current) {
+      if (mode !== 'hall') return
+      const seconds = Math.min(delta, 1 / 20)
+      const go = movement.step(seconds)
+      if (!go) return
+      const { target } = controls.current!
+      const ahead = lens.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
+      const reach = lens.position.distanceTo(target) * MOVE_SPEED * seconds
+      const shift = ahead.clone().multiplyScalar(go.forward * reach)
+      shift.x -= ahead.z * go.right * reach
+      shift.z += ahead.x * go.right * reach
+      target.add(shift)
+      lens.position.add(shift)
+      keepInHall(controls.current!, blueprint.hall)
+      controls.current!.update()
+      state.invalidate()
+      return
+    }
     // The first frame after a pause reports a long delta; cap it so the move never skips.
     current.progress = Math.min(1, current.progress + Math.min(delta, 1 / 20) / MOVE_SECONDS)
     const t = THREE.MathUtils.smootherstep(current.progress, 0, 1)
@@ -148,7 +211,17 @@ export function CameraRig({ blueprint }: { blueprint: Blueprint }) {
     state.invalidate()
   })
 
-  return <OrbitControls ref={controls} makeDefault />
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      // Dragging with the right button or two fingers slides over the floor, not up into the air.
+      screenSpacePanning={false}
+      onChange={() => {
+        if (mode === 'hall' && !move.current) keepInHall(controls.current!, blueprint.hall)
+      }}
+    />
+  )
 }
 
 /** Hands the camera back to the user once it has arrived. */

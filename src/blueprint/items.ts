@@ -1,8 +1,9 @@
-import type { Blueprint, Rect } from './types'
+import { doorLabel, doorRect } from './doors'
+import type { Blueprint, Rect, Zone } from './types'
 import { pillarRect } from '../geometry/seating'
 import { platformRect } from '../geometry/stage'
 
-export type ItemKind = 'zone' | 'table' | 'chair' | 'counter' | 'stage' | 'pillar'
+export type ItemKind = 'zone' | 'table' | 'chair' | 'counter' | 'stage' | 'pillar' | 'door'
 
 /** Points at one thing that can be arranged. The stage's id is always "stage". */
 export interface ItemRef {
@@ -14,6 +15,7 @@ export interface ItemRef {
 export function listItems(bp: Blueprint): ItemRef[] {
   const of = (kind: ItemKind, list: { id: string }[]) => list.map(({ id }) => ({ kind, id }))
   return [
+    ...of('door', bp.exits),
     ...of('zone', bp.zones),
     ...of('counter', bp.counters),
     ...(bp.stage ? [{ kind: 'stage', id: 'stage' } as const] : []),
@@ -21,6 +23,12 @@ export function listItems(bp: Blueprint): ItemRef[] {
     ...of('chair', bp.chairs),
     ...of('pillar', bp.pillars),
   ]
+}
+
+const ZONE_NAMES: Record<Zone['type'], string> = {
+  theater: 'Seating rows',
+  banquet: 'Table group',
+  dining: 'Dining rows',
 }
 
 /** Items of a kind are numbered only when there are several of them. */
@@ -33,7 +41,12 @@ export function itemName(bp: Blueprint, { kind, id }: ItemRef): string {
     case 'zone': {
       const zone = bp.zones.find((z) => z.id === id)
       const same = bp.zones.filter((z) => z.type === zone?.type)
-      return numbered(zone?.type === 'banquet' ? 'Table group' : 'Seating rows', same, id)
+      return numbered(ZONE_NAMES[zone?.type ?? 'theater'], same, id)
+    }
+    case 'door': {
+      const type = bp.exits.find((e) => e.id === id)?.type ?? 'exit'
+      const name = type === 'service' ? 'Service door' : doorLabel(type)
+      return numbered(name, bp.exits.filter((e) => e.type === type), id)
     }
     case 'counter':
       return bp.counters.find((c) => c.id === id)?.name || numbered('Food section', bp.counters, id)
@@ -62,6 +75,10 @@ export function itemBounds(bp: Blueprint, { kind, id }: ItemRef): Rect | null {
       const zs = counter.points.map((p) => p[1])
       const [x, z] = [Math.min(...xs), Math.min(...zs)]
       return { x: counter.x + x, z: counter.z + z, w: Math.max(...xs) - x, d: Math.max(...zs) - z }
+    }
+    case 'door': {
+      const door = bp.exits.find((e) => e.id === id)
+      return door ? doorRect(door, bp.hall) : null
     }
     case 'stage':
       return bp.stage ? platformRect(bp.stage) : null

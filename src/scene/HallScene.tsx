@@ -11,7 +11,7 @@ import { FloorRect } from './FloorRect'
 import { Chandeliers, Lights } from './Lights'
 import { ParkingZones } from './ParkingZones'
 import { Pillars } from './Pillars'
-import { Aisles, BanquetTables, Chairs } from './Seating'
+import { Aisles, Chairs, DressedTables } from './Seating'
 import { Shell } from './Shell'
 import { StageSet } from './StageSet'
 
@@ -19,7 +19,7 @@ import { StageSet } from './StageSet'
 export function HallScene({ blueprint }: { blueprint: Blueprint }) {
   const { hall, pillars, exits, parking, stage, counters, lights } = blueprint
   const zoneMap = useViewStore((state) => state.viewMode) === 1
-  const { seats, tables, sofa } = useMemo(() => layoutSeating(blueprint), [blueprint])
+  const { seats, tables, longTables, sofa } = useMemo(() => layoutSeating(blueprint), [blueprint])
 
   return (
     <Canvas
@@ -37,7 +37,7 @@ export function HallScene({ blueprint }: { blueprint: Blueprint }) {
       {stage && <StageSet stage={stage} hall={hall} sofa={sofa} />}
       <Aisles blueprint={blueprint} seats={seats} />
       <Chairs seats={seats} />
-      <BanquetTables tables={tables} seats={seats} />
+      <DressedTables tables={tables} longTables={longTables} seats={seats} />
       <Counters counters={counters} />
       {zoneMap && (
         <>

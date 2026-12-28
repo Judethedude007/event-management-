@@ -131,8 +131,18 @@ export function tableCloth(radius: number) {
   return merge([skirt, top])
 }
 
+/** Long table under a floor-length cloth, with its long side along x. */
+export function longTableCloth(length: number, width: number) {
+  const [x, z] = [length / 2, width / 2]
+  const outline: Point[] = [[-x, -z], [x, -z], [x, z], [-x, z], [-x, -z]]
+  const skirt = pleats(outline, TABLE_HEIGHT, { pleat: 0.85, depth: 0.1, gather: 0.05 })
+  const top = new THREE.PlaneGeometry(length + 0.03, width + 0.03).rotateX(-Math.PI / 2).translate(0, TABLE_HEIGHT, 0)
+  return merge([skirt, top])
+}
+
+/** Raised enough to sit clear of the charger under it. */
 export const plate = () =>
-  lathe([[0, 0.03], [0.26, 0.03], [0.4, 0.08], [0.41, 0.06], [0.26, 0], [0, 0]], 20)
+  lathe([[0, 0.06], [0.26, 0.06], [0.4, 0.1], [0.41, 0.08], [0.26, 0.05], [0, 0.05]], 20)
 
 export const charger = () => lathe([[0, 0.02], [0.5, 0.035], [0.52, 0.02], [0.5, 0], [0, 0]], 20)
 

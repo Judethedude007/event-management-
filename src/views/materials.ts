@@ -68,7 +68,7 @@ const realistic = {
   sweet: standard({ color: '#ffffff', roughness: 0.55 }),
   candle: standard({ color: '#f6ead2', roughness: 0.6, emissive: '#ff9c42', emissiveIntensity: 0.35 }),
   lamp: new THREE.MeshBasicMaterial({ color: '#ffe0a8', toneMapped: false }),
-  sign: new THREE.MeshBasicMaterial({ map: tex.exitSignTexture(), toneMapped: false }),
+  sign: new THREE.MeshBasicMaterial({ map: tex.doorSignTexture(), toneMapped: false }),
 }
 
 export type MaterialName = keyof typeof realistic

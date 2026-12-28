@@ -36,3 +36,10 @@ Users are venue organizers planning an event before setting it up. Where this se
 - **Food delivery:** show the service route from the kitchen door to each food section and table area, and flag routes that are blocked or too narrow (under 4 ft).
 - **Stage planning:** move and resize stage items (arch, sofa, podium, flowers, screen).
 - **Parking:** hide it for now. Keep it in the schema.
+
+## Next requirements
+- **Hall view movement:** move forward, back, left and right (right-drag or two fingers, arrow keys/WASD, and on-screen arrows on phones), plus orbit, zoom and a reset button. Keep the camera from getting lost outside the hall.
+- **Doors:** add, move along any wall, resize, delete and label each as Entrance, Exit, Emergency exit or Service. Warn if there is no entrance or emergency exit, or a door is blocked.
+- **Dining rows:** a new seating type: long tables in rows running perpendicular to the stage, so guests eat and see the programme by turning side-on. Options: chairs on one side or both, row length, gap between rows, serving aisle width (at least 4 ft where servers walk), centre aisle. Show seat count, and with a chosen number of sittings, total guests served.
+- **Plan from guest count:** in Arrange, the organizer enters guests, event type, seating style (theatre rows, round tables, dining rows, mixed), sittings and food sections. Offer 2 or 3 layouts for the current hall with seat count, aisle widths and warnings; apply one and keep editing. If the guests do not fit, say so and give the maximum. Never overlap items or block doors. A typed sentence such as "600 guests, wedding, dining rows, 2 sittings" may fill the form. Use rules in code first, with no AI service and no API key in the browser.
+- Capacity and safety results are planning estimates, not fire or building code approval; say so on screen.
