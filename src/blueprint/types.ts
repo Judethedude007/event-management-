@@ -74,7 +74,8 @@ export type Zone =
       facing: Facing
       /** Chairs along one long side of each table, or both. */
       sides: 1 | 2
-      rowLength: number
+      /** Guests along each side of a full table, in fours. The table's length follows from it. */
+      seatsPerSide: number
       /** Between the backs of rows where servers do not walk. */
       rowGap: number
       /** Where servers walk: beside every table, and between one table and the next behind it. */

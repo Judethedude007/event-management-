@@ -6,6 +6,7 @@ import {
   resizeHall,
   resizeItem,
   rotateItem,
+  setBenchSize,
   shiftItem,
   sizeLimits,
 } from '../blueprint/edit'
@@ -14,10 +15,11 @@ import { itemBounds, itemName, listItems, type ItemRef } from '../blueprint/item
 import type { Counter, Exit, Facing, Wall, Zone } from '../blueprint/types'
 import { HALL_LIMITS } from '../blueprint/validate'
 import { HALL_ISSUE } from '../geometry/collision'
-import { diningLayout } from '../geometry/dining'
+import { BENCH_SIZES, benchLength, diningLayout } from '../geometry/dining'
 import { useLayoutStore, weddingSample } from '../store/layoutStore'
+import { usePlannerStore } from '../store/plannerStore'
 import { deleteSelected, duplicateSelected } from './actions'
-import { FieldGrid, NumberField, SelectField } from './fields'
+import { FieldGrid, NumberField, SelectField, Served, SittingsField } from './fields'
 
 const SIDES: [Facing, string][] = [['-z', 'Top'], ['+z', 'Bottom'], ['-x', 'Left'], ['+x', 'Right']]
 
@@ -32,6 +34,11 @@ export function HallSettings({ issues }: { issues: Map<string, string[]> }) {
 
   return (
     <>
+      <section>
+        <button type="button" className="primary" onClick={() => usePlannerStore.getState().setOpen(true)}>
+          Plan from guest count
+        </button>
+      </section>
       <section>
         <h2>Hall</h2>
         <FieldGrid>
@@ -226,25 +233,33 @@ function DiningOptions({ item, zone }: { item: ItemRef; zone: Extract<Zone, { ty
   const patch = (change: Partial<typeof zone>) => commit(patchItem(blueprint, item, change))
   const { tables } = diningLayout(zone)
   const seats = tables.reduce((sum, t) => sum + t.chairs.length, 0)
+  const smaller = [...new Set(tables.map((t) => t.chairs.length / zone.sides))].filter((n) => n < zone.seatsPerSide)
   return (
     <>
       <p className="seat-count">
         <strong>{seats}</strong> seats at {tables.length} {tables.length === 1 ? 'table' : 'tables'}
-        {zone.sittings > 1 && (
-          <>
-            <br />
-            <strong>{seats * zone.sittings}</strong> guests served in {zone.sittings} sittings
-          </>
-        )}
+        <br />
+        <Served seats={seats} sittings={zone.sittings} />
       </p>
+      {smaller.length > 0 && (
+        <p className="note wide">
+          Where {zone.seatsPerSide} do not fit, tables seat {smaller.join(' or ')} on each side.
+        </p>
+      )}
+      <SelectField
+        label="Guests on each side of a table"
+        wide
+        value={String(zone.seatsPerSide)}
+        options={BENCH_SIZES.map((n) => [String(n), `${n} (${benchLength(n)} ft table)`] as const)}
+        onChange={(n) => commit(setBenchSize(blueprint, item, Number(n)))}
+      />
+      <SittingsField value={zone.sittings} onCommit={(sittings) => patch({ sittings })} />
       <SelectField
         label="Chairs"
         value={String(zone.sides)}
         options={[['2', 'Both sides'], ['1', 'One side']]}
         onChange={(sides) => patch({ sides: sides === '1' ? 1 : 2 })}
       />
-      <NumberField label="Sittings" unit="" value={zone.sittings} min={1} max={10} onCommit={(n) => patch({ sittings: Math.round(n) })} />
-      <NumberField label="Row length" value={zone.rowLength} min={4} max={100} step={2} onCommit={(rowLength) => patch({ rowLength })} />
       <NumberField label="Center aisle" value={zone.centerAisle} min={0} max={20} step={0.5} onCommit={(centerAisle) => patch({ centerAisle })} />
       <NumberField label="Serving aisle" value={zone.serveAisle} min={2} max={12} step={0.5} onCommit={(serveAisle) => patch({ serveAisle })} />
       <NumberField label="Gap between rows" value={zone.rowGap} min={1} max={12} step={0.5} onCommit={(rowGap) => patch({ rowGap })} />

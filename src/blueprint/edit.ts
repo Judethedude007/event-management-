@@ -1,3 +1,4 @@
+import { BENCH_STEP, benchLength, CHAIR_REACH, DINING_TABLE_WIDTH } from '../geometry/dining'
 import type { Blueprint, Counter, Exit, Facing, Hall, Light, Point, Rect, Stage, Zone } from './types'
 import { DOOR_WIDTH, placeDoor, wallLength } from './doors'
 import { itemBounds, type ItemRef } from './items'
@@ -21,7 +22,7 @@ export function patchItem(bp: Blueprint, ref: ItemRef, patch: object): Blueprint
 }
 
 /** Stage spotlights always hang in front of the stage, near the ceiling. */
-function withSpots(bp: Blueprint): Blueprint {
+export function withSpots(bp: Blueprint): Blueprint {
   const { stage, hall } = bp
   const others = bp.lights.filter((l) => l.type !== 'spot')
   if (!stage) return { ...bp, lights: others }
@@ -104,6 +105,11 @@ export function sizeLimits(bp: Blueprint, ref: ItemRef) {
   switch (ref.kind) {
     case 'zone': {
       const zone = bp.zones.find((z) => z.id === ref.id)
+      if (zone?.type === 'dining') {
+        // Along the tables there must be room for the smallest one.
+        const [along, across] = [benchLength(BENCH_STEP), DINING_TABLE_WIDTH + CHAIR_REACH * zone.sides]
+        return zone.facing.endsWith('x') ? { minW: along, minD: across, max: 400 } : { minW: across, minD: along, max: 400 }
+      }
       return same(zone?.type === 'banquet' ? zone.tablePitch : 6)
     }
     case 'stage': {
@@ -121,6 +127,25 @@ export function sizeLimits(bp: Blueprint, ref: ItemRef) {
     case 'chair':
       return same(1.5, 1.5)
   }
+}
+
+/**
+ * Changes how many guests sit along each side of the tables. A block one table deep takes the
+ * new table's length; a deeper one keeps its size and is filled again.
+ */
+export function setBenchSize(bp: Blueprint, ref: ItemRef, seatsPerSide: number): Blueprint {
+  const zone = bp.zones.find((z) => z.id === ref.id)
+  if (zone?.type !== 'dining') return bp
+  const alongX = zone.facing.endsWith('x')
+  const depth = alongX ? zone.w : zone.d
+  const room = alongX ? bp.hall.length : bp.hall.width
+  const oneDeep = depth < benchLength(zone.seatsPerSide) + zone.serveAisle + benchLength(BENCH_STEP)
+  const next = Math.max(oneDeep ? 0 : depth, Math.min(benchLength(seatsPerSide), room))
+  // The end nearest the stage stays put unless the table would go through the far wall.
+  const start = alongX ? zone.x : zone.z
+  const from = Math.min(Math.max(0, zone.facing.startsWith('-') ? start : start + depth - next), Math.max(0, room - next))
+  const place = next === depth ? {} : alongX ? { x: from, w: next } : { z: from, d: next }
+  return patchItem(bp, ref, { seatsPerSide, ...place })
 }
 
 /** Fits an item to a new rectangle. Counters keep the depth of their arms. */
@@ -195,7 +220,7 @@ export function reshapeCounter(bp: Blueprint, ref: ItemRef, shape: Counter['shap
   return patchItem(bp, ref, { x: bounds.x, z: bounds.z, shape, points: counterPoints(shape, w, d), queueSide: '-z' })
 }
 
-const OPPOSITE: Record<Facing, Facing> = { '+x': '-x', '-x': '+x', '+z': '-z', '-z': '+z' }
+export const OPPOSITE: Record<Facing, Facing> = { '+x': '-x', '-x': '+x', '+z': '-z', '-z': '+z' }
 
 function create(bp: Blueprint, type: Exclude<NewItem, 'door'>): { ref: ItemRef; bp: Blueprint } {
   const id = newId()
@@ -219,7 +244,7 @@ function create(bp: Blueprint, type: Exclude<NewItem, 'door'>): { ref: ItemRef; 
       const across = wide ? 39 : 17
       const size = alongX ? { w: 16, d: across } : { w: across, d: 16 }
       const zone: Zone = {
-        id, type: 'dining', x, z, ...size, facing, sides: 2, rowLength: 16, rowGap: 3.5, serveAisle: 4,
+        id, type: 'dining', x, z, ...size, facing, sides: 2, seatsPerSide: 8, rowGap: 3.5, serveAisle: 4,
         centerAisle: wide ? 5 : 0, sittings: 1,
       }
       return { ref: { kind: 'zone', id }, bp: { ...bp, zones: [...bp.zones, zone] } }

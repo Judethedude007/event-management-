@@ -1,9 +1,18 @@
-import type { Blueprint } from './types'
+import { BENCH_SIZES, BENCH_STEP, benchFor } from '../geometry/dining'
+import type { Blueprint, Zone } from './types'
 
 const WALLS = ['north', 'south', 'east', 'west']
 const FACINGS = ['+x', '-x', '+z', '-z']
 
 export const HALL_LIMITS = { minSide: 20, maxSide: 400, minHeight: 10, maxHeight: 60 }
+
+/** Files saved before benches came in fours give a table length instead of a seat count. */
+function withBenchSize(zone: Zone): Zone {
+  if (zone?.type !== 'dining' || !('rowLength' in zone)) return zone
+  const { rowLength, ...rest } = zone as Extract<Zone, { type: 'dining' }> & { rowLength: unknown }
+  if (rest.seatsPerSide !== undefined || !Number.isFinite(rowLength)) return rest
+  return { ...rest, seatsPerSide: Math.max(BENCH_STEP, benchFor(rowLength as number, BENCH_SIZES.at(-1))) }
+}
 
 /**
  * Turns untyped JSON into a Blueprint, throwing a readable error if it cannot be drawn.
@@ -35,6 +44,7 @@ export function parseBlueprint(input: unknown): Blueprint {
     )
   }
   fail()
+  bp.zones = bp.zones.map(withBenchSize)
 
   const ids = lists.flatMap((key) => bp[key].map((item) => item.id))
   check(new Set(ids).size === ids.length, 'two items share an id')
@@ -75,7 +85,7 @@ export function parseBlueprint(input: unknown): Blueprint {
       z.type === 'theater'
         ? FACINGS.includes(z.facing) && z.seatWidth >= 1 && z.rowPitch >= 1.5 && numbers(z.centerAisle, z.sideAisle)
         : z.type === 'dining'
-          ? FACINGS.includes(z.facing) && [1, 2].includes(z.sides) && z.rowLength >= 4 &&
+          ? FACINGS.includes(z.facing) && [1, 2].includes(z.sides) && BENCH_SIZES.includes(z.seatsPerSide) &&
             [z.rowGap, z.serveAisle, z.centerAisle].every((v) => Number.isFinite(v) && v >= 0) &&
             Number.isInteger(z.sittings) && z.sittings >= 1 && z.sittings <= 20
           : z.type === 'banquet' && z.tableDiameter >= 2 && z.tablePitch >= 4 && z.chairsPerTable > 0 && z.chairsPerTable <= 20

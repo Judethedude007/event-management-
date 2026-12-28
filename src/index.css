@@ -276,6 +276,10 @@ button:disabled {
   font-size: 15px;
 }
 
+.field-hint {
+  font-size: 12px;
+}
+
 .field-input {
   position: relative;
 }
@@ -330,6 +334,93 @@ button:disabled {
 .totals-served {
   margin-left: 12px;
   color: var(--muted);
+}
+
+/* Plan from guest count */
+
+.inspector button.primary {
+  grid-column: 1 / -1;
+  width: 100%;
+  border-color: var(--brass);
+  background: var(--brass);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sentence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.sentence .note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.note.failed,
+.short,
+.no-fit h2 {
+  color: var(--alert);
+}
+
+.no-fit p {
+  margin: 6px 0 0;
+}
+
+.fits {
+  color: #86d9a0;
+}
+
+.fits,
+.short {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.thumbnail {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  margin-bottom: 10px;
+}
+
+.thumb-door {
+  fill: #22c55e;
+  fill-opacity: 0.45;
+}
+
+.thumb-stage {
+  fill: #8b5cf6;
+}
+
+.thumb-food {
+  fill: #f97316;
+}
+
+.thumb-pillar {
+  fill: #ef4444;
+}
+
+.thumb-seats {
+  fill: none;
+  stroke: #3b82f6;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.facts {
+  margin: 6px 0 10px;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.suggestion .item-issues li + li {
+  margin-top: 4px;
 }
 
 /* Floor plan */

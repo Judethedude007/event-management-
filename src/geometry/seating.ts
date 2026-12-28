@@ -42,7 +42,7 @@ const rowName = (row: number): string =>
   (row >= 26 ? rowName(Math.floor(row / 26) - 1) : '') + String.fromCharCode(65 + (row % 26))
 
 /** Row A is the row nearest the stage. Seats whose space touches a pillar are left out. */
-function theaterSeats(zone: Theater, pillars: Rect[]): Seat[] {
+export function theaterSeats(zone: Theater, pillars: Rect[]): Seat[] {
   const alongX = zone.facing.endsWith('x')
   const towardLow = zone.facing.startsWith('-')
   const length = alongX ? zone.w : zone.d

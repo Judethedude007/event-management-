@@ -43,3 +43,29 @@ Users are venue organizers planning an event before setting it up. Where this se
 - **Dining rows:** a new seating type: long tables in rows running perpendicular to the stage, so guests eat and see the programme by turning side-on. Options: chairs on one side or both, row length, gap between rows, serving aisle width (at least 4 ft where servers walk), centre aisle. Show seat count, and with a chosen number of sittings, total guests served.
 - **Plan from guest count:** in Arrange, the organizer enters guests, event type, seating style (theatre rows, round tables, dining rows, mixed), sittings and food sections. Offer 2 or 3 layouts for the current hall with seat count, aisle widths and warnings; apply one and keep editing. If the guests do not fit, say so and give the maximum. Never overlap items or block doors. A typed sentence such as "600 guests, wedding, dining rows, 2 sittings" may fill the form. Use rules in code first, with no AI service and no API key in the browser.
 - Capacity and safety results are planning estimates, not fire or building code approval; say so on screen.
+
+## Dining bench size
+- Each side of a dining table or bench holds a multiple of 4 guests (4, 8, 12, ...), each with room to eat. Table length follows from the seat count. The layout planner and editor only offer these sizes.
+- A "sitting" is one round of guests eating at the same seats. Label it "Sittings (food rounds)" with a short hint, and show seats × sittings = guests served.
+
+## Stage studio
+- A Stage mode with its own front view: backdrops (curtain, floral wall, LED screen, uploaded photo), mandapam, arch, sofa and chairs, nilavilakku, podium, flowers, speakers. Move and resize each.
+- Themes: Kerala Hindu wedding, church wedding, reception, conference. Each is a starting point that stays editable.
+- Lights: spot, wash, string, chandelier, lamp. Set colour, brightness and position. Scenes: day, ceremony, evening. The look is a preview, not measured light levels.
+- Client view: see the stage from any seat, and compare two designs side by side.
+- Equipment list: items and lights with quantity, organizer's own prices, total quote, and estimated wattage.
+
+## My catalogue (where this differs from "Stage studio", this wins)
+Each event manager shows clients samples of what they actually have, and the client picks. Themes are optional shortcuts; a stage can start blank and hold any mix (a church wedding may be only a sofa and decorations).
+
+- **Add an item:** name, category (backdrop, mandapam, sofa, chair, arch, flowers, lamp, light, other), photo, width, height, depth, price. Edit and delete.
+- **How it appears in 3D:**
+  - Backdrops: the photo shown on a panel at its real size.
+  - Sofas, chairs, arches, mandapams: pick the closest built-in shape, then set size, colour and fabric.
+  - Small decor: photo cut-out standing on the stage (transparent PNG works best).
+  - Exact look: import a .glb model file.
+  Say plainly in the app that shapes and cut-outs are approximate, and show the real photo when an item is tapped.
+- **Client picking:** browse the catalogue by category, tap to place or swap, mark favourites, save 2 or 3 options and compare them.
+- **Lighting:** the same items under day, ceremony and evening, plus placed coloured lights.
+- **Quote:** selected items with quantity and price, and a total.
+- **Storage:** keep the catalogue and photos in the browser (IndexedDB) with export and import to a file. Sharing with clients on their own phones needs a backend, later.

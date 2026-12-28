@@ -3,14 +3,19 @@ import type { Rect, Zone } from '../blueprint/types'
 export type Dining = Extract<Zone, { type: 'dining' }>
 
 export const DINING_TABLE_WIDTH = 3
-/** Table edge per guest. */
+/** Table edge per guest, enough to eat without bumping elbows. */
 const PLACE = 2
+/** Benches are filled in groups of this many on each side. */
+export const BENCH_STEP = 4
+export const BENCH_SIZES = Array.from({ length: 12 }, (_, i) => (i + 1) * BENCH_STEP)
+export const benchLength = (seatsPerSide: number) => seatsPerSide * PLACE
+/** The largest bench size that fits in a length, up to a limit; 0 if none does. */
+export const benchFor = (length: number, most = Infinity) =>
+  Math.min(most, Math.floor((length + 0.001) / (BENCH_STEP * PLACE)) * BENCH_STEP)
 /** From a table's edge to the back of a chair drawn up to it. */
 export const CHAIR_REACH = 1.75
 /** From a table's edge to the middle of a chair. */
 const CHAIR_CENTER = 1
-/** A shorter table fills the end of a block if at least this much is left. */
-const SHORTEST = 6
 
 export interface LongTable {
   id: string
@@ -68,6 +73,28 @@ function sideBySide(zone: Dining, space: number) {
   return { rows, serving, used: at }
 }
 
+/** Tables one behind another, with a serving aisle between them. The last may be a smaller size. */
+function oneBehindAnother(zone: Dining, depth: number) {
+  const lengths: { from: number; length: number }[] = []
+  let from = 0
+  while (true) {
+    const length = benchLength(benchFor(depth - from, zone.seatsPerSide))
+    if (length <= 0) break
+    lengths.push({ from, length })
+    from += length + zone.serveAisle
+  }
+  return lengths
+}
+
+/** Seats in a block, without working out where each one goes. */
+export function diningSeatCount(zone: Dining): number {
+  const [depth, across] = zone.facing.endsWith('x') ? [zone.w, zone.d] : [zone.d, zone.w]
+  const halves = zone.centerAisle > 0 ? 2 : 1
+  const { rows } = sideBySide(zone, (across - zone.centerAisle) / halves)
+  const places = oneBehindAnother(zone, depth).reduce((sum, { length }) => sum + Math.floor(length / PLACE), 0)
+  return places * rows.length * halves * zone.sides
+}
+
 /** Long tables whose ends point at the stage, so guests see it by turning to the side. */
 export function diningLayout(zone: Dining): { tables: LongTable[]; serving: Rect[] } {
   const alongX = zone.facing.endsWith('x')
@@ -75,11 +102,7 @@ export function diningLayout(zone: Dining): { tables: LongTable[]; serving: Rect
   const depth = alongX ? zone.w : zone.d
   const across = alongX ? zone.d : zone.w
 
-  // Tables one behind another, with a serving aisle between them.
-  const lengths: { from: number; length: number }[] = []
-  for (let from = 0; depth - from >= Math.min(SHORTEST, zone.rowLength); from += zone.rowLength + zone.serveAisle) {
-    lengths.push({ from, length: Math.min(zone.rowLength, depth - from) })
-  }
+  const lengths = oneBehindAnother(zone, depth)
 
   // With a center aisle the two halves mirror each other; otherwise the rows sit in the middle.
   const halves: { edge: number; sign: 1 | -1; side: ReturnType<typeof sideBySide> }[] = []

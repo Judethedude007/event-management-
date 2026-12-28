@@ -6,9 +6,11 @@ import { parseBlueprint } from '../blueprint/validate'
 import { findIssues } from '../geometry/collision'
 import { layoutSeating } from '../geometry/seating'
 import { useLayoutStore } from '../store/layoutStore'
+import { usePlannerStore } from '../store/plannerStore'
 import { runShortcut } from './actions'
 import { HallSettings, ItemSettings } from './Inspector'
 import { PlanView } from './PlanView'
+import { Planner } from './Planner'
 
 const PALETTE: [NewItem, string][] = [
   ['rows', 'Seating rows'],
@@ -25,6 +27,7 @@ const PALETTE: [NewItem, string][] = [
 /** Top-down editor for the whole layout. */
 export function Arrange() {
   const { blueprint, selected, past, future, commit, select, undo, redo } = useLayoutStore()
+  const planning = usePlannerStore((s) => s.open)
   const issues = useMemo(() => findIssues(blueprint), [blueprint])
   const { seats } = useMemo(() => layoutSeating(blueprint), [blueprint])
   const guests = seats.filter((s) => !s.onStage).length
@@ -127,6 +130,8 @@ export function Arrange() {
       <aside className="inspector">
         {selected && itemBounds(blueprint, selected) ? (
           <ItemSettings item={selected} issues={issues.get(selected.id) ?? []} />
+        ) : planning ? (
+          <Planner onApplied={(title) => say(`Applied ${title}. Keep editing, or press Undo.`)} />
         ) : (
           <HallSettings issues={issues} />
         )}
